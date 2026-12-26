@@ -28,11 +28,45 @@ local function fixText(s)
     return o
 end
 
--- ---------- couleurs (gris fonce) ----------
+-- ---------- couleurs (themes au choix) ----------
+local THEMES = {
+    {name = "Gris fonce",   h = 0.00, s = 0.00},
+    {name = "Bleu fonce",   h = 0.60, s = 0.60},
+    {name = "Vert fonce",   h = 0.38, s = 0.55},
+    {name = "Jaune fonce",  h = 0.13, s = 0.65},
+    {name = "Rouge fonce",  h = 0.99, s = 0.60},
+    {name = "Violet fonce", h = 0.77, s = 0.55},
+    {name = "Blanc",        h = 0.00, s = 0.03, light = true},
+    {name = "Clair",        h = 0.58, s = 0.18, light = true},
+}
+local theme = THEMES[1]
+pcall(function()
+    if isfile and readfile and isfile("ORYs_theme.txt") then
+        local saved = readfile("ORYs_theme.txt")
+        for _, t in ipairs(THEMES) do if t.name == saved then theme = t end end
+    end
+end)
+
 local function lum(c) return 0.299*c.R + 0.587*c.G + 0.114*c.B end
-local function greyBg(c)   local v = 0.06 + lum(c)*0.28; return Color3.new(v, v, v) end
-local function greyText(c) local v = 0.45 + lum(c)*0.55; return Color3.new(v, v, v) end
+local function greyBg(c)
+    local l = lum(c)
+    if theme.light then return Color3.fromHSV(theme.h, theme.s, 0.70 + l*0.28) end
+    return Color3.fromHSV(theme.h, theme.s, 0.07 + l*0.30)
+end
+local function greyText(c)
+    local l = lum(c)
+    if theme.light then return Color3.fromHSV(theme.h, theme.s * 0.8, 0.05 + (1 - l)*0.35) end
+    return Color3.fromHSV(theme.h, theme.s * 0.15, 0.45 + l*0.55)
+end
 local function same(a, b) return math.abs(a.R-b.R) < 0.004 and math.abs(a.G-b.G) < 0.004 and math.abs(a.B-b.B) < 0.004 end
+
+local applies = {}
+local function reapplyAll()
+    for i = #applies, 1, -1 do
+        local ent = applies[i]
+        if not ent.inst.Parent then table.remove(applies, i) else pcall(ent.fn) end
+    end
+end
 
 local function bind(inst, prop, fn)
     local busy = false
@@ -48,6 +82,7 @@ local function bind(inst, prop, fn)
         end
     end
     apply()
+    applies[#applies+1] = {inst = inst, fn = apply}
     pcall(function() inst:GetPropertyChangedSignal(prop):Connect(apply) end)
 end
 
@@ -100,6 +135,7 @@ local function handle(d)
             busy = false
         end
         apply()
+        applies[#applies+1] = {inst = d, fn = apply}
         pcall(function() d:GetPropertyChangedSignal("Color"):Connect(apply) end)
     end
 end
@@ -118,6 +154,61 @@ if pg then
     local t0 = os.clock()
     pg.ChildAdded:Connect(function(g) if os.clock() - t0 < 15 then task.defer(take, g) end end)
 end
+
+-- ---------- panneau "Couleurs" (bouton en haut a droite) ----------
+pcall(function()
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "ORYsThemePicker"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999
+    gui.IgnoreGuiInset = true
+    before[gui] = true
+    gui.Parent = roots[1]
+
+    local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = o end
+
+    local btn = Instance.new("TextButton")
+    btn.AnchorPoint = Vector2.new(1, 0)
+    btn.Position = UDim2.new(1, -12, 0, 12)
+    btn.Size = UDim2.fromOffset(86, 28)
+    btn.BackgroundColor3 = Color3.fromRGB(28, 28, 30)
+    btn.TextColor3 = Color3.fromRGB(235, 235, 235)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.Text = "Couleurs"
+    btn.AutoButtonColor = true
+    btn.Parent = gui
+    corner(btn, 8)
+
+    local panel = Instance.new("Frame")
+    panel.AnchorPoint = Vector2.new(1, 0)
+    panel.Position = UDim2.new(1, -12, 0, 46)
+    panel.Size = UDim2.fromOffset(170, 8 * 30 + 12)
+    panel.BackgroundColor3 = Color3.fromRGB(22, 22, 24)
+    panel.Visible = false
+    panel.Parent = gui
+    corner(panel, 10)
+
+    for i, t in ipairs(THEMES) do
+        local row = Instance.new("TextButton")
+        row.Position = UDim2.fromOffset(6, 6 + (i - 1) * 30)
+        row.Size = UDim2.new(1, -12, 0, 26)
+        row.BackgroundColor3 = t.light and Color3.fromHSV(t.h, t.s, 0.88) or Color3.fromHSV(t.h, t.s, 0.30)
+        row.TextColor3 = t.light and Color3.fromRGB(20, 20, 20) or Color3.fromRGB(240, 240, 240)
+        row.Font = Enum.Font.GothamMedium
+        row.TextSize = 13
+        row.Text = t.name
+        row.AutoButtonColor = true
+        row.Parent = panel
+        corner(row, 6)
+        row.Activated:Connect(function()
+            theme = t
+            reapplyAll()
+            pcall(function() if writefile then writefile("ORYs_theme.txt", t.name) end end)
+        end)
+    end
+    btn.Activated:Connect(function() panel.Visible = not panel.Visible end)
+end)
 
 -- message de kick (quitter avec le keybind) : "Fun Hub" -> "ORYs hub"
 local lp = Players.LocalPlayer
